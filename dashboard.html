@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>CrowdSafe XAI Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { background: #0b0c10; color: #c5c6c7; font-family: 'Segoe UI', sans-serif; padding: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #45a29e; padding-bottom: 10px; margin-bottom: 20px; }
+        .header h1 { color: #66fcf1; margin: 0; }
+        
+        .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+        .card { background: #1f2833; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.5); }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+        th { color: #45a29e; text-align: left; border-bottom: 1px solid #66fcf1; padding: 8px; }
+        td { padding: 8px; border-bottom: 1px solid #333; vertical-align: middle; }
+        
+        .high { color: #fc5185; font-weight: bold; }
+        .med { color: #fce38a; }
+        .low { color: #66fcf1; }
+        .reason { font-style: italic; color: #aaa; font-size: 0.85rem; }
+        
+        img.shap-plot { width: 100%; border-radius: 4px; border: 1px solid #45a29e; margin-top: 10px; }
+        .rec-item { padding: 12px; border-radius: 6px; margin-bottom: 8px; border-left: 4px solid #444; }
+        .rec-urgent { background: rgba(252,81,133,0.12); border-color: #fc5185; }
+        .rec-watch  { background: rgba(255,200,60,0.10); border-color: #fce38a; }
+        .rec-stable { background: rgba(102,252,241,0.08); border-color: #66fcf1; }
+        .rec-badge  { font-size: 0.7rem; font-weight: bold; padding: 2px 8px; border-radius: 10px; display: inline-block; margin-bottom: 6px; }
+        .badge-urgent { background: #fc5185; color: #000; }
+        .badge-watch  { background: #fce38a; color: #000; }
+        .badge-stable { background: #66fcf1; color: #000; }
+        .rec-zone   { font-weight: bold; font-size: 0.95rem; color: white; }
+        .rec-trend  { font-size: 0.8rem; color: #aaa; margin: 3px 0; }
+        .rec-action { font-size: 0.82rem; color: #c5c6c7; margin-top: 5px; font-style: italic; }
+        .rec-scores { font-size: 0.75rem; color: #888; margin-top: 4px; }
+        #rec-list   { max-height: 320px; overflow-y: auto; }
+        #rec-list::-webkit-scrollbar { width: 4px; }
+        #rec-list::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>CrowdSafe Engineer <span style="font-size:0.6em; color:#888;">AI ANALYTICS</span></h1>
+        <div style="display:flex; align-items:center; gap:15px;">
+            <div id="status" style="font-family: monospace; color: #45a29e;">System: Connecting...</div>
+            <a href="http://localhost:5000/export-pdf" target="_blank"
+            style="background:#45a29e; color:#0b0c10; padding:8px 16px; border-radius:5px;
+                    font-weight:bold; text-decoration:none; font-size:0.85rem;">
+                ⬇ Download PDF Report
+            </a>
+        </div>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Zone Risk Monitor (Real-time XAI)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Zone ID</th>
+                        <th>Density</th>
+                        <th>Risk (XGB)</th>
+                        <th>Risk (LGBM)</th>
+                        <th>AI Reasoning (XAI)</th>
+                    </tr>
+                </thead>
+                <tbody id="risk-rows">
+                    <tr><td colspan="5">Waiting for simulation data...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 20px;">
+            
+            <div class="card">
+                <h3>🤖 Predictive Recommendations</h3>
+                <p style="font-size:0.78rem; color:#888; margin:0 0 10px 0;">
+                    Trend analysis over last 10 real-seconds — projected 30 simulation-seconds ahead
+                </p>
+                <div id="rec-list">
+                    <div style="color:#555; font-size:0.85rem;">Waiting for simulation data...</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3>Feature Importance (SHAP)</h3>
+                <p style="font-size: 0.8rem; color: #888;">Which physics factors are driving the risk?</p>
+                <img id="shap-img" class="shap-plot" alt="Waiting for SHAP plot..." />
+            </div>
+
+        </div>
+    </div>
+
+    <div style="margin-top: 20px;">
+    <div class="card">
+        <h3>📈 Risk Timeline — Peak Zone Risk Over Time</h3>
+        <p style="font-size:0.8rem; color:#888; margin:0 0 10px 0;">
+            Tracks the highest risk zone score every second. Spikes indicate emerging danger.
+        </p>
+        <canvas id="timelineChart" height="80"></canvas>
+    </div>
+    </div>
+
+    <script>
+
+        // Timeline Chart Setup
+        const tlCtx = document.getElementById('timelineChart').getContext('2d');
+        const timelineChart = new Chart(tlCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Peak Zone Risk %',
+                    data: [],
+                    borderColor: '#fc5185',
+                    backgroundColor: 'rgba(252,81,133,0.1)',
+                    borderWidth: 2,
+                    pointRadius: 2,
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                animation: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        ticks: { color: '#888', callback: v => v + '%' },
+                        grid: { color: '#333' }
+                    },
+                    x: {
+                        ticks: { color: '#888', maxTicksLimit: 10 },
+                        grid: { color: '#333' }
+                    }
+                },
+                plugins: {
+                    legend: { labels: { color: '#c5c6c7' } },
+                    tooltip: {
+                        callbacks: {
+                            title: (items) => `Sim Time: ${items[0].label}`,
+                            label: (item) => {
+                                const zone = item.dataset.zoneLabels?.[item.dataIndex] || 'Unknown';
+                                return [
+                                    `Peak Risk: ${item.raw}%`,
+                                    `Hotspot Zone: ${zone}`
+                                ];
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        async function update() {
+            try {
+                const req = await fetch('http://localhost:5000/dashboard-data');
+                const data = await req.json();
+                document.getElementById('status').innerText = "Status: " + data.model_status;
+
+                // 1. Update Table
+                const tbody = document.getElementById('risk-rows');
+                if (data.zones && data.zones.length > 0) {
+                    tbody.innerHTML = '';
+                    data.zones.sort((a,b) => b.risk_score - a.risk_score);
+
+                    data.zones.slice(0, 12).forEach(z => {
+                        const r = z.risk_score;
+                        const cls = r > 0.7 ? 'high' : (r > 0.4 ? 'med' : 'low');
+                        tbody.innerHTML += `
+                            <tr>
+                                <td>${z.zone_id}</td>
+                                <td>${z.density}</td>
+                                <td class="${cls}">${(r*100).toFixed(0)}%</td>
+                                <td>${(z.risk_score_lgb*100).toFixed(0)}%</td>
+                                <td class="reason">${z.explanation}</td>
+                            </tr>`;
+                    });
+                }
+
+                  // 2. Update Predictive Recommendations
+                const recList = document.getElementById('rec-list');
+                if (data.recommendations && data.recommendations.length > 0) {
+                    recList.innerHTML = '';
+                    data.recommendations.forEach(r => {
+                        const lvl = r.level.toLowerCase();
+                        const badge = `<span class="rec-badge badge-${lvl}">${r.level}</span>`;
+                        const arrow = r.projected_risk > r.current_risk ? '↑' : '↓';
+                        recList.innerHTML += `
+                            <div class="rec-item rec-${lvl}">
+                                ${badge}
+                                <div class="rec-zone">Zone ${r.zone_id}</div>
+                                <div class="rec-trend">Trend: ${r.trend} &nbsp;|&nbsp; Now: ${r.current_risk}% ${arrow} In 30 sim-sec: <b>${r.projected_risk}%</b></div>
+                                <div class="rec-action">${r.action}</div>
+                            </div>`;
+                    });
+                } else if (data.recommendations && data.recommendations.length === 0) {
+                    recList.innerHTML = '<div style="color:#66fcf1; font-size:0.85rem;">All zones stable — no action required</div>';
+                }
+
+                // 3. Update SHAP Plot Image
+                if (data.shap_plot) {
+                    document.getElementById('shap-img').src = "data:image/png;base64," + data.shap_plot;
+                }
+                // 4. Update Risk Timeline Chart
+                // Clear chart if timeline is empty (simulation was reset)
+                if (!data.risk_timeline || data.risk_timeline.length === 0) {
+                    timelineChart.data.labels = [];
+                    timelineChart.data.datasets[0].data = [];
+                    timelineChart.data.datasets[0].zoneLabels = [];
+                    timelineChart.update();
+                }  else if (data.risk_timeline.length > 0) {
+                    const labels = data.risk_timeline.map(t => t.time);
+                    const values = data.risk_timeline.map(t => Math.round(t.max_risk * 100));
+                    const zones  = data.risk_timeline.map(t => t.top_zone);
+
+                    timelineChart.data.labels = labels;
+                    timelineChart.data.datasets[0].data = values;
+                    timelineChart.data.datasets[0].zoneLabels = zones;
+                    timelineChart.update();
+                }
+
+            } catch(e) { console.log("Waiting for backend..."); }
+        }
+        setInterval(update, 1000);
+    </script>
+</body>
+</html>

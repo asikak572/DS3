@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crowd Safety & Flow Engineering AI</title>
+    <link rel='stylesheet' href='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css' />
+    <link rel="stylesheet" href="style.css">
+    <script src='https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js'></script>
+    <script src="https://unpkg.com/deck.gl@latest/dist.min.js"></script>
+    <script src="https://unpkg.com/simple-statistics@7.8.0/dist/simple-statistics.min.js"></script>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div class="header">CrowdSafe <span>Engineer</span></div>
+
+        <div class="panel">
+           <div class="search-box">
+                <input type="text" id="search-input" placeholder="Search location...">
+                
+            </div>
+        <!--  <button id="btn-search">Go</button>-->  
+        </div>
+
+        <div class="panel">
+            <h3>Site Configuration</h3>
+            <button id="btn-entry" class="btn secondary">1. Set Entry Gates</button>
+            <button id="btn-target" class="btn secondary">2. Set Gathering Area</button>
+            <button id="btn-exit" class="btn secondary">3. Set Exit Gates</button>
+            
+            <div style="display:flex; gap:5px; margin-top:5px;">
+                <button id="btn-barricade-set" class="btn secondary" style="border-color:orange; color:orange;">4. Add Barrier</button>
+                <button id="btn-barricade-rem" class="btn secondary" style="border-color:red; color:red;">5. Del Barrier</button>
+            </div>
+            
+            <div class="checkbox-row">
+                <input type="checkbox" id="chk-zones" checked> <label>Show Density Heatmap</label>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h3>Crowd Dynamics (N)</h3>
+            <div class="metric-row">
+                <label>Total Crowd Size (N): <span id="val-size" style="float:right; color:#4cc9f0;">1000</span></label>
+                <input type="range" id="size-slider" min="100" max="5000" step="100" value="1000">
+            </div>
+            <button id="btn-add-100" class="btn secondary" style="margin-top:5px;">+100 Agents (Surge)</button>
+
+            <div class="divider"></div>
+
+            <button id="btn-toggle" class="btn primary">START INGRESS (Arrival)</button>
+            <button id="btn-export" class="btn secondary">Export Safety Report</button>
+            <button id="btn-reset" class="btn danger">Reset Simulation</button>
+            <button onclick="window.open('dashboard.html', '_blank')" class="btn secondary" style="border-color:#66fcf1; color:#66fcf1; margin-top:5px;">
+    Open AI Dashboard
+</button>
+        </div>
+        <div class="panel">
+            <h3>Gate Control Board</h3>
+            <div id="gate-controls"></div>
+    </div>
+    <div class="panel">
+            <h3>Event Settings</h3>
+
+            <label>Arrival Duration (minutes)</label>
+            <input id="arrival-input" type="number" min="1" value="60">
+
+            <label>Event Duration (minutes)</label>
+            <input id="event-input" type="number" min="1" value="120">
+        </div>
+
+        <div class="panel">
+            <h3>Simulation Clock</h3>
+            <div id="event-clock" style="font-size:1.6rem;font-weight:bold;text-align:center;color:#4cc9f0">
+                00:00:00
+            </div>
+            <div id="real-clock" style="text-align:center;font-size:0.8rem;color:#aaa">
+                ~0 real minutes
+            </div>
+            <div id="phase-label" style="text-align:center;margin-top:6px;color:#ffd166;font-weight:bold">
+                Waiting to Start
+            </div>
+        </div>
+        <div class="panel stats-panel">
+            <div class="risk-box">
+                <div>Clearance Time Estimate</div>
+                <div id="clearance-display" class="risk-low">-- min</div>
+                <div id="hazard-warning" style="display:none; color:red; font-size:0.7rem; margin-top:5px;">⚠️ HAZARD: EXITS INSUFFICIENT</div>
+            </div>
+
+            <div class="stats-grid">
+                <div><span class="label">Live Count</span><span id="stat-total" class="val">0</span></div>
+                <div><span class="label">Entered</span><span id="stat-entered" class="val">0</span></div>
+                <div><span class="label">Exited</span><span id="stat-exited" class="val">0</span></div>
+                <div><span class="label">Flow (pax/min)</span><span id="stat-flow" class="val">0</span></div>
+            </div>
+        </div>
+    </div>
+   <div id="suggestions" class="suggestions-global"></div>
+    <div id="map"></div>
+    <script src="app.js"></script>
+</body>
+</html>
